@@ -1,0 +1,66 @@
+## Raspberry Pi 5 + GPIO Traffic Light Controller + Flask API + Vehicle Counting 
+
+这里是我认为 Smart Traffic 2.0 值得重点改进的地方。
+High
+1. Thread Synchronization 问题
+
+normal_cycle_loop() 和 Flask API 都可能控制 GPIO，但并没有统一管理所有 GPIO 操作的机制。
+
+可能造成不同线程同时改变交通灯状态。
+
+
+High
+2. Emergency Mode 逻辑不完整
+
+目前强制绿色只控制 Group 1，其余 Group 变成红色。
+
+如果未来 YOLOv8 能够辨认四个方向，就需要支持指定方向的紧急优先权。
+
+
+Medium
+3. JSON Counting 不适合长期使用
+
+每次 /count 都读取和重写整个 JSON 文件。
+
+如果多个检测请求同时到达，可能发生数据覆盖。未来建议使用 SQLite。
+
+
+Medium
+4. 缺少 Input Validation
+
+例如：
+
+duration = float(data.get("duration", 0))
+
+如果接收到无效数据，可能导致 API 出错。另外 /count 也没有限制负数或异常大的数量。
+
+
+Medium
+5. 缺少系统安全机制
+
+目前 API 没有 Authentication，也没有 API Token 验证。
+
+如果设备连接到不可信网络，其他设备可能发送控制指令。
+
+
+
+另外，我注意到几个比较细节的问题：
+- FORCED_GREEN_BLINK_ON 和 FORCED_GREEN_BLINK_OFF 已经定义，但实际上没有使用。
+- set_color() 只控制 Group 1，而 set_group_color() 才能控制指定组。
+- /release 会直接恢复 Normal Mode，没有考虑当前交通灯周期应该如何安全衔接。
+- /count 使用 JSON File，但没有 SQLite Database。
+- last_color 和 last_time 的防重复机制只适用于普通 /set 请求，并不能真正解决并发问题。
+
+
+我不建议直接在这份代码上不断增加功能。
+
+我建议保留它作为旧版参考，然后逐步重构：
+旧版	Smart Traffic 2.0
+RoboRealm	YOLOv8
+Flask API	Flask API（重构）
+Python Thread	Centralized Traffic Controller
+JSON Counting	SQLite Database
+Basic Emergency Mode	Direction-Based Priority System
+No Authentication	API Authentication
+Basic Status API	System Monitoring API
+特别注意： 我们不需要一开始就把所有东西换掉。GPIO 控制、Flask 通信和四组交通灯的基础概念都可以保留。
